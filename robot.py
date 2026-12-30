@@ -54,6 +54,7 @@ def gaseste_canal():
         if chat.get("type") in ("channel", "supergroup", "group"):
             scrie("canal.json", {"id": chat["id"]})
             return chat["id"]
+    print("Telegram: cheia e a botului @" + telegram("getMe").get("username", "?"))
     raise RuntimeError("Nu găsesc canalul. Scrie orice mesaj în canal și pornește robotul din nou.")
 
 
@@ -66,16 +67,17 @@ def cauta(cfg, azi, istoric):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="ro-RO", timezone_id="Europe/Chisinau")
-        try:
-            if not surse.permis(surse.HISKY + "cele-mai-mici-preturi"):
-                raise RuntimeError("site-ul nu permite roboți")
-            rute, erori = surse.hisky(page, cfg, azi)
-            for cod, ruta in rute.items():
-                oferte.noteaza_istoric(istoric, cod, ruta, azi)
-                gasite += oferte.oferte_zbor(cod, ruta, istoric, cfg)
-            stare.append(f"HiSky: merge, {len(rute)} rute" + (f" ({len(erori)} necitite)" if erori else ""))
-        except Exception as e:
-            stare.append(f"HiSky: nu merge ({str(e).splitlines()[0][:150]})")
+        if "hisky" in cfg["surse"]:
+            try:
+                if not surse.permis(surse.HISKY + "cele-mai-mici-preturi"):
+                    raise RuntimeError("site-ul nu permite roboți")
+                rute, erori = surse.hisky(page, cfg, azi)
+                for cod, ruta in rute.items():
+                    oferte.noteaza_istoric(istoric, cod, ruta, azi)
+                    gasite += oferte.oferte_zbor(cod, ruta, istoric, cfg)
+                stare.append(f"HiSky: merge, {len(rute)} rute" + (f" ({len(erori)} necitite)" if erori else ""))
+            except Exception as e:
+                stare.append(f"HiSky: nu merge ({str(e).splitlines()[0][:150]})")
         try:
             if not surse.permis(surse.ZEBRA):
                 raise RuntimeError("site-ul nu permite roboți")

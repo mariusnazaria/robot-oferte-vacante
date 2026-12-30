@@ -57,10 +57,17 @@ def oferte_zbor(cod, ruta, istoric, cfg, azi):
             continue
         cheie = f"zbor/{cod}/{z['plecare']:%Y-%m}"
         pret = z["pret"] * cfg["persoane"]
+        if pret > cfg["buget_total"]:
+            continue
         if cheie not in rez or pret < rez[cheie]["pret"]:
             rez[cheie] = {**z, "cheie": cheie, "cod": cod, "pret": pret, "normal": normal * cfg["persoane"],
                           "reducere": reducere, "nume": ruta["nume"], "link": ruta["link"]}
     return list(rez.values())
+
+
+def cu_cazare(o, caz):
+    """Prețul ofertei devine totalul: zbor plus cazare."""
+    return {**o, "zbor": o["pret"], "cazare": caz, "pret": o["pret"] + caz["pret"]}
 
 
 def oferte_joinup(lista, istoric, cfg, azi):
@@ -80,7 +87,7 @@ def oferte_vacanta(lista, cfg, azi, agentie):
     rez = []
     for o in lista:
         reducere = 100 * (1 - o["nou"] / o["vechi"])
-        if reducere >= cfg["reducere_minima"] and azi < o["plecare"] <= limita \
+        if reducere >= cfg["reducere_minima"] and o["nou"] <= cfg["buget_total"] and azi < o["plecare"] <= limita \
                 and cfg["nopti_min"] <= o["nopti"] <= cfg["nopti_max"]:
             rez.append({**o, "cheie": f"vacanta/{o['id']}", "agentie": agentie, "pret": o["nou"], "normal": o["vechi"], "reducere": reducere})
     return rez
@@ -111,6 +118,12 @@ def link_skyscanner(o, cfg):
                     f"{o['retur']:%y%m%d}/?adultsv2={cfg['persoane']}&currency=EUR")
 
 
+def masa_cazare(t):
+    t = t.lower()
+    return ("mic dejun inclus" if "breakfast" in t else "demipensiune" if "half" in t else "all inclusive" if "all incl" in t
+            else "fără masă" if "room only" in t or "no meal" in t else "")
+
+
 def data(d):
     return f"{d.day} {LUNI[d.month - 1]} {d.year}"
 
@@ -121,14 +134,25 @@ def prezentare(o, cfg):
     if o["cheie"].startswith("zbor/"):
         nopti = (o["retur"] - o["plecare"]).days
         booking, airbnb = linkuri_cazare(o["nume"], o["plecare"], o["retur"], cfg["persoane"])
-        titlu, poza = f"{cfg['plecare_nume']} – {o['nume']}", None
+        titlu = f"{cfg['plecare_nume']} – {o['nume']}"
         fel = "Zbor direct" if o["direct"] else "Zbor cu escală"
-        detalii = [escape(f"{fel}, dus-întors" + (f", {', '.join(o['companii'])}" if o["companii"] else "")), "", f"Plecare: <b>{data(o['plecare'])}</b>", f"Întoarcere: <b>{data(o['retur'])}</b>",
-                   f"Durata: {nopti} nopți"]
-        vechi = "De obicei"
         sky = link_skyscanner(o, cfg)
         butoane = [[{"text": "Zbor.md", "url": o["link"]}] + ([{"text": "Skyscanner", "url": sky}] if sky else []),
                    [{"text": "Cazare Booking", "url": booking}, {"text": "Cazare Airbnb", "url": airbnb}]]
+        caz, zbor = o.get("cazare"), o.get("zbor", o["pret"])
+        text = [f"<b>{escape(titlu)}</b>", f"{data(o['plecare'])} – {data(o['retur'])}, {nopti} nopți", "",
+                f"<b>Zbor: {suma(zbor)}</b> (de obicei {suma(o['normal'])})",
+                escape(f"{fel}, dus-întors" + (f", {', '.join(o['companii'])}" if o["companii"] else "")), ""]
+        if caz:
+            mic_dejun = masa_cazare(caz["masa"])
+            text += [f"<b>Cazare: {suma(caz['pret'])}</b>", escape(caz["nume"]) + (f", {mic_dejun}" if mic_dejun else ""), "",
+                     f"<b>Total: {suma(o['pret'])}</b> pentru {pers}"]
+        else:
+            text += ["Cazare: vezi prețul cu butoanele de mai jos"]
+        return {"imagine": {"titlu": o["nume"], "sub": f"{o['plecare'].day} {LUNI[o['plecare'].month - 1]}, {nopti} nopți",
+                            "vechi": "zbor + cazare" if caz else "doar zborul", "taiat": False, "nou": suma(o["pret"]),
+                            "reducere": o["reducere"], "eticheta": "Zbor ", "poza": caz and caz["poza"]},
+                "text": "\n".join(text), "butoane": butoane}
     else:
         nopti, titlu, poza = o["nopti"], o["loc"], o.get("poza")
         detalii = [escape(o["nume"]) + (" " + "★" * int(o["stele"]) if o["stele"] else ""), "",

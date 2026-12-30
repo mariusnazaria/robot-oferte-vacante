@@ -27,6 +27,7 @@ jobs:
       - name: Caută oferte
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          LITEAPI_KEY: ${{ secrets.LITEAPI_KEY }}
           TEST_MANUAL: ${{ inputs.stare && '1' || '' }}
         run: python robot.py
       - name: Salvează istoricul prețurilor

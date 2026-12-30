@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from playwright.sync_api import sync_playwright
 
+import cazare
 import oferte
 import surse
 from imagine import imagine
@@ -85,6 +86,26 @@ def trimite_oferte(canal, lista, cfg):
         browser.close()
 
 
+def adauga_cazare(lista, cfg, stare):
+    """Fiecare zbor primește cea mai ieftină cazare; rămân doar cele cu totalul în buget."""
+    zboruri = [o for o in lista if o["cheie"].startswith("zbor/")]
+    rez = [o for o in lista if not o["cheie"].startswith("zbor/")]
+    if not cazare.activa():
+        stare.append("Cazare: lipsește cheia LITEAPI_KEY")
+        return rez + zboruri
+    gasite = 0
+    try:
+        for o in zboruri:
+            caz = cazare.cea_mai_ieftina(o["cod"], o["plecare"], o["retur"], cfg["persoane"])
+            gasite += bool(caz)
+            if caz and o["pret"] + caz["pret"] <= cfg["buget_total"]:
+                rez.append(oferte.cu_cazare(o, caz))
+        stare.append(f"Cazare: merge, găsită la {gasite} din {len(zboruri)} zboruri")
+    except cazare.CazareIndisponibila as e:
+        stare.append(f"Cazare: nu merge ({e})")
+    return rez
+
+
 def cauta(cfg, azi, istoric):
     def din_zbor(page):
         rute, erori = surse.zbor(page, cfg, azi)
@@ -117,6 +138,7 @@ def cauta(cfg, azi, istoric):
                 stare.append(f"{nume}: nu merge ({str(e).splitlines()[0][:150]})")
         browser.close()
     oferte.curata_istoric(istoric, azi)
+    gasite = adauga_cazare(gasite, cfg, stare)
     return gasite, stare
 
 

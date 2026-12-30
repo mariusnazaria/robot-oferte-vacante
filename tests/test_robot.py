@@ -5,10 +5,11 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from playwright.sync_api import sync_playwright
-import oferte, surse
+import cazare, oferte, robot, surse
 from imagine import imagine
 
 CFG = json.loads((Path(__file__).parent.parent / "config.json").read_text("utf-8"))
+LARG = {**CFG, "buget_total": 5000}
 AZI = date(2026, 12, 30)
 RAND = lambda a, b, p, d="direct": f"""<li><div><span style="display:block">{a}</span><span style="display:block">Chișinău - Milano</span><img alt="Wizz Air Malta"><div>{d}</div></div>
 <div><span style="display:block">{b}</span><span style="display:block">Milano - Chișinău</span><img alt="Wizz Air Malta"><div>{d}</div></div><button style="display:block">Preț de la {p} €</button></li>"""
@@ -55,12 +56,14 @@ class Citire(unittest.TestCase):
         self.assertEqual((o[0]["plecare"], o[0]["retur"], o[0]["pret"], o[0]["normal"]),
                          (date(2027, 3, 1), date(2027, 3, 4), 90, 146))
         self.assertEqual(ist, {"zbor/milan/direct": {"2026-12-30": 73}})
-        m = oferte.prezentare(o[0], CFG); print("\n" + m["text"])
+        m = oferte.prezentare(o[0], CFG)
         self.assertIn("/rmo/mila/270301/270304/", m["butoane"][0][1]["url"])
         imagine(self.b, **m["imagine"])
 
     def test_zebra(self):
-        o = oferte.oferte_vacanta(surse.zebra(self.page), CFG, AZI, "Zebra Tur")
+        lista = surse.zebra(self.page)
+        self.assertEqual(oferte.oferte_vacanta(lista, CFG, AZI, "Zebra Tur"), [])  # peste 500 €
+        o = oferte.oferte_vacanta(lista, LARG, AZI, "Zebra Tur")
         self.assertEqual([x["id"] for x in o], ["zo-8m7"])  # a doua are doar 29%
         m = oferte.prezentare(o[0], CFG)
         self.assertIn("<b>Sharm El Sheikh, Egipt</b>\nRoyal Albatros ★★★★★", m["text"])
@@ -73,8 +76,40 @@ class Citire(unittest.TestCase):
         ist = {}
         self.assertEqual(oferte.oferte_joinup(l, ist, CFG, AZI), [])
         ist["joinup/" + l[0]["id"]] = {f"2026-12-{z}": 3000 for z in range(20, 26)}
-        o = oferte.oferte_vacanta(oferte.oferte_joinup(l, ist, CFG, AZI), CFG, AZI, "Join Up")
+        o = oferte.oferte_vacanta(oferte.oferte_joinup(l, ist, CFG, AZI), LARG, AZI, "Join Up")
         self.assertEqual((len(o), o[0]["normal"]), (1, 3000))
+
+
+RATE = lambda i, pret, camera="Double Room", masa="Room Only": {"hotelId": i, "roomTypes": [{"offerRetailRate": {"amount": pret, "currency": "EUR"},
+    "rates": [{"name": camera, "boardName": masa}]}]}
+
+
+class Cazare(unittest.TestCase):
+    def raspuns(self, corp):
+        self.corpuri.append(corp)
+        nume = {"a": "Hotel Uno", "b": "Hostel Duo", "c": "Porta Apartments", "d": "Grand Palace"}
+        h = [{"id": k, "name": v, "main_photo": ""} for k, v in nume.items()]
+        if "starRating" in corp:
+            return {"data": [RATE("a", 190, masa="Breakfast Included"), RATE("b", 60)], "hotels": h}
+        return {"data": [RATE("c", 180), RATE("d", 100), RATE("a", 20, "Bed in 6-Bed Dormitory")], "hotels": h}
+
+    def test_alege_si_limiteaza(self):
+        self.corpuri = []
+        o = {"cheie": "zbor/milan/2027-03", "cod": "milan", "nume": "Milano", "pret": 90, "normal": 146, "reducere": 38, "direct": True,
+             "companii": ["Wizz Air"], "plecare": date(2027, 3, 1), "retur": date(2027, 3, 4), "link": "https://www.zbor.md/"}
+        scump = {**o, "cheie": "zbor/milan/2027-04", "pret": 340}
+        stare = []
+        with patch.dict("os.environ", {"LITEAPI_KEY": "x"}), patch.object(cazare, "cere", self.raspuns):
+            rez = robot.adauga_cazare([o, scump], CFG, stare)
+        self.assertEqual([(x["pret"], x["cazare"]["nume"]) for x in rez], [(270, "Porta Apartments")])  # 340 + 180 trece de 500
+        self.assertEqual(self.corpuri[0]["checkin"], "2027-03-01")
+        m = oferte.prezentare(rez[0], CFG); print("\n" + m["text"])
+        self.assertIn("<b>Total: 270 €</b> pentru doi", m["text"])
+        pw = sync_playwright().start(); b = pw.chromium.launch()
+        Path("/tmp/zbor.jpg").write_bytes(imagine(b, **m["imagine"])); b.close(); pw.stop()
+
+    def test_toate_rutele_au_centru(self):
+        self.assertEqual(set(cazare.CENTRU), set(oferte.SKYSCANNER))
 
 
 class Reguli(unittest.TestCase):

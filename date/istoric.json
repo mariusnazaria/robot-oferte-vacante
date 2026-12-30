@@ -1,1 +1,218 @@
-{}
+{
+ "joinup/18280-2027-04-02-7": {
+  "2026-12-30": 1134
+ },
+ "joinup/18400-2027-04-02-7": {
+  "2026-12-30": 1197
+ },
+ "joinup/26897-2027-01-16-7": {
+  "2026-12-30": 1047
+ },
+ "joinup/32595-2027-01-16-7": {
+  "2026-12-30": 1110
+ },
+ "joinup/33382-2027-01-16-7": {
+  "2026-12-30": 1118
+ },
+ "joinup/38068-2027-01-24-9": {
+  "2026-12-30": 2754
+ },
+ "joinup/41389-2027-01-12-9": {
+  "2026-12-30": 2612
+ },
+ "joinup/41679-2027-01-24-9": {
+  "2026-12-30": 2354
+ },
+ "joinup/48272-2027-01-24-9": {
+  "2026-12-30": 2708
+ },
+ "joinup/51456-2027-01-24-9": {
+  "2026-12-30": 2805
+ },
+ "joinup/53093-2027-01-17-7": {
+  "2026-12-30": 968
+ },
+ "joinup/56862-2027-01-16-7": {
+  "2026-12-30": 1131
+ },
+ "joinup/60045-2027-04-02-7": {
+  "2026-12-30": 1110
+ },
+ "joinup/60981-2027-04-02-7": {
+  "2026-12-30": 1041
+ },
+ "joinup/61653-2027-03-26-7": {
+  "2026-12-30": 911
+ },
+ "joinup/72232-2027-01-12-7": {
+  "2026-12-30": 3058
+ },
+ "zbor/amsterdam/direct": {
+  "2026-12-30": 223
+ },
+ "zbor/amsterdam/escala": {
+  "2026-12-30": 226
+ },
+ "zbor/antalya/direct": {
+  "2026-12-30": 172
+ },
+ "zbor/antalya/escala": {
+  "2026-12-30": 183
+ },
+ "zbor/atena/direct": {
+  "2026-12-30": 69
+ },
+ "zbor/atena/escala": {
+  "2026-12-30": 107
+ },
+ "zbor/baku/direct": {
+  "2026-12-30": 302
+ },
+ "zbor/baku/escala": {
+  "2026-12-30": 254
+ },
+ "zbor/barcelona/direct": {
+  "2026-12-30": 88
+ },
+ "zbor/barcelona/escala": {
+  "2026-12-30": 109
+ },
+ "zbor/bologna/direct": {
+  "2026-12-30": 63
+ },
+ "zbor/bologna/escala": {
+  "2026-12-30": 115
+ },
+ "zbor/bruxelles/direct": {
+  "2026-12-30": 98
+ },
+ "zbor/bruxelles/escala": {
+  "2026-12-30": 109
+ },
+ "zbor/bucurești/direct": {
+  "2026-12-30": 78
+ },
+ "zbor/bucurești/escala": {
+  "2026-12-30": 324
+ },
+ "zbor/dortmund/direct": {
+  "2026-12-30": 85
+ },
+ "zbor/dortmund/escala": {
+  "2026-12-30": 137
+ },
+ "zbor/dubai/direct": {
+  "2026-12-30": 502
+ },
+ "zbor/dubai/escala": {
+  "2026-12-30": 411
+ },
+ "zbor/dublin/direct": {
+  "2026-12-30": 181
+ },
+ "zbor/dublin/escala": {
+  "2026-12-30": 159
+ },
+ "zbor/dusseldorf/direct": {
+  "2026-12-30": 158
+ },
+ "zbor/dusseldorf/escala": {
+  "2026-12-30": 188
+ },
+ "zbor/frankfurt/direct": {
+  "2026-12-30": 85
+ },
+ "zbor/frankfurt/escala": {
+  "2026-12-30": 121
+ },
+ "zbor/hamburg/direct": {
+  "2026-12-30": 133.0
+ },
+ "zbor/istanbul/direct": {
+  "2026-12-30": 118
+ },
+ "zbor/istanbul/escala": {
+  "2026-12-30": 147
+ },
+ "zbor/lisabona/direct": {
+  "2026-12-30": 337
+ },
+ "zbor/lisabona/escala": {
+  "2026-12-30": 241
+ },
+ "zbor/londra/direct": {
+  "2026-12-30": 90
+ },
+ "zbor/londra/escala": {
+  "2026-12-30": 336
+ },
+ "zbor/milan/direct": {
+  "2026-12-30": 73
+ },
+ "zbor/milan/escala": {
+  "2026-12-30": 106
+ },
+ "zbor/nisa/direct": {
+  "2026-12-30": 128
+ },
+ "zbor/nisa/escala": {
+  "2026-12-30": 138
+ },
+ "zbor/paris/direct": {
+  "2026-12-30": 110
+ },
+ "zbor/paris/escala": {
+  "2026-12-30": 120
+ },
+ "zbor/praga/direct": {
+  "2026-12-30": 75
+ },
+ "zbor/praga/escala": {
+  "2026-12-30": 91
+ },
+ "zbor/roma/direct": {
+  "2026-12-30": 110
+ },
+ "zbor/roma/escala": {
+  "2026-12-30": 328
+ },
+ "zbor/sharm-el-sheikh/direct": {
+  "2026-12-30": 981
+ },
+ "zbor/sharm-el-sheikh/escala": {
+  "2026-12-30": 236
+ },
+ "zbor/stuttgart/direct": {
+  "2026-12-30": 85.5
+ },
+ "zbor/tbilisi/direct": {
+  "2026-12-30": 225
+ },
+ "zbor/tbilisi/escala": {
+  "2026-12-30": 205
+ },
+ "zbor/tel-aviv/direct": {
+  "2026-12-30": 212
+ },
+ "zbor/tel-aviv/escala": {
+  "2026-12-30": 160
+ },
+ "zbor/varșovia/direct": {
+  "2026-12-30": 70
+ },
+ "zbor/varșovia/escala": {
+  "2026-12-30": 93
+ },
+ "zbor/veneția/direct": {
+  "2026-12-30": 69
+ },
+ "zbor/veneția/escala": {
+  "2026-12-30": 107
+ },
+ "zbor/verona/direct": {
+  "2026-12-30": 68
+ },
+ "zbor/viena/direct": {
+  "2026-12-30": 222.0
+ }
+}

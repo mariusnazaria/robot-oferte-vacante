@@ -1,6 +1,7 @@
 """Citește prețurile de pe site-uri. Fiecare funcție întoarce date simple, fără decizii."""
 import calendar
 import re
+import urllib.request
 import urllib.robotparser
 from datetime import date, timedelta
 from urllib.parse import urljoin, urlparse
@@ -32,7 +33,6 @@ def permis(url, agent="*"):
     p = urlparse(url)
     rp = urllib.robotparser.RobotFileParser(f"{p.scheme}://{p.netloc}/robots.txt")
     try:
-        import urllib.request
         with urllib.request.urlopen(rp.url, timeout=15) as r:
             rp.parse(r.read().decode("utf-8", "replace").splitlines())
     except Exception:

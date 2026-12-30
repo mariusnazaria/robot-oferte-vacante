@@ -85,6 +85,13 @@ class Reguli(unittest.TestCase):
         self.assertIsNone(surse.preturi_din_calendar("Ianuarie 2027", dec))
         self.assertEqual(surse.preturi_din_calendar("Decembrie 2026", dec), {})
 
+    def test_robots(self):
+        import io
+        from unittest.mock import patch
+        with patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(b"User-agent: *\nDisallow: /oferta/")):
+            self.assertTrue(surse.permis("https://x.md/oferte-fierbinti"))
+            self.assertFalse(surse.permis("https://x.md/oferta/1"))
+
     def test_nu_repeta(self):
         o = {"cheie": "k", "pret": 98, "reducere": 40}
         self.assertEqual(oferte.de_trimis([o], {"k": {"pret": 100}}, 5), [])

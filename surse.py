@@ -184,7 +184,9 @@ def zebra(page):
 
 def locul(loc, tara):
     tara = tara.replace("Emiratele Arabe Unite", "Emirate")
-    return ", ".join(x for x in (loc, tara) if x and x not in loc.split(", ")) or "Vacanță"
+    if tara and tara not in loc.split(", "):
+        loc = f"{loc}, {tara}" if loc else tara
+    return loc or "Vacanță"
 
 
 def oferta_zebra(c):

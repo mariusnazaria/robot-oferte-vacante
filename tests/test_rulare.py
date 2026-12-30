@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import robot
 
 AZI = date.today()
-OFERTA = {"cheie": "zbor/BGY/2027-02", "pret": 140, "normal": 400, "reducere": 65, "nume": "Milano",
+OFERTA = {"cheie": "zbor/BGY/2027-02", "pret": 140, "normal": 400, "reducere": 65, "nume": "Milano", "cod": "milan", "direct": True, "companii": ["Wizz Air"],
           "plecare": AZI + timedelta(40), "retur": AZI + timedelta(44), "link": "https://hisky.aero/"}
 
 
@@ -20,7 +20,7 @@ class Rulare(unittest.TestCase):
                 self.assertTrue(poza.startswith(b"\xff\xd8"))
             trimise.append(d)
         with tempfile.TemporaryDirectory() as t, patch.object(robot, "DATE", Path(t)), patch.object(robot, "telegram", tg), \
-                patch.object(robot, "cauta", lambda *a: ([OFERTA], ["HiSky: merge, 18 rute"])):
+                patch.object(robot, "cauta", lambda *a: ([OFERTA], ["Zbor.md: merge"])):
             with patch.dict(os.environ, {"TEST_MANUAL": "1"}):
                 robot.main()
             self.assertEqual(len(trimise), 2)

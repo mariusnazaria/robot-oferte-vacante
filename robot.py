@@ -86,30 +86,37 @@ def trimite_oferte(canal, lista, cfg):
 
 
 def cauta(cfg, azi, istoric):
+    def din_zbor(page):
+        rute, erori = surse.zbor(page, cfg, azi)
+        lista = [o for cod, r in rute.items() for o in oferte.oferte_zbor(cod, r, istoric, cfg, azi)]
+        return lista, f"{len(rute)} rute, {sum(len(r['zboruri']) for r in rute.values())} zboruri" + (
+            f" ({len(erori)} rute necitite)" if erori else "")
+
+    def din_zebra(page):
+        lista = surse.zebra(page)
+        return oferte.oferte_vacanta(lista, cfg, azi, "Zebra Tur"), f"{len(lista)} oferte citite"
+
+    def din_joinup(page):
+        lista = surse.joinup(page, azi)
+        return oferte.oferte_vacanta(oferte.oferte_joinup(lista, istoric, cfg, azi), cfg, azi, "Join Up"), \
+            f"{len(lista)} oferte citite"
+
     gasite, stare = [], []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="ro-RO", timezone_id="Europe/Chisinau")
-        if "hisky" in cfg["surse"]:
+        for nume, url, functie in (("Zbor.md", surse.ZBOR, din_zbor), ("Zebra Tur", surse.ZEBRA, din_zebra),
+                                   ("Join Up", surse.JOINUP, din_joinup)):
             try:
-                if not surse.permis(surse.HISKY + "cele-mai-mici-preturi"):
+                if not surse.permis(url):
                     raise RuntimeError("site-ul nu permite roboți")
-                rute, erori = surse.hisky(page, cfg, azi)
-                for cod, ruta in rute.items():
-                    oferte.noteaza_istoric(istoric, cod, ruta, azi)
-                    gasite += oferte.oferte_zbor(cod, ruta, istoric, cfg)
-                stare.append(f"HiSky: merge, {len(rute)} rute" + (f" ({len(erori)} necitite)" if erori else ""))
+                lista, text = functie(page)
+                gasite += lista
+                stare.append(f"{nume}: merge, {text}")
             except Exception as e:
-                stare.append(f"HiSky: nu merge ({str(e).splitlines()[0][:150]})")
-        try:
-            if not surse.permis(surse.ZEBRA):
-                raise RuntimeError("site-ul nu permite roboți")
-            lista = surse.zebra(page)
-            gasite += oferte.oferte_vacanta(lista, cfg, azi)
-            stare.append(f"Zebra Tur: merge, {len(lista)} oferte citite")
-        except Exception as e:
-            stare.append(f"Zebra Tur: nu merge ({str(e).splitlines()[0][:150]})")
+                stare.append(f"{nume}: nu merge ({str(e).splitlines()[0][:150]})")
         browser.close()
+    oferte.curata_istoric(istoric, azi)
     return gasite, stare
 
 

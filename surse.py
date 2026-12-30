@@ -1,31 +1,18 @@
 """Citește prețurile de pe site-uri. Fiecare funcție întoarce date simple, fără decizii."""
-import calendar
 import re
 import urllib.request
 import urllib.robotparser
-from datetime import date, timedelta
-from urllib.parse import urljoin, urlparse
+from datetime import date
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 LUNI = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie",
         "august", "septembrie", "octombrie", "noiembrie", "decembrie"]
-HISKY = "https://hisky.aero/"
+LUNI_SCURT = {"ian": 1, "feb": 2, "mar": 3, "apr": 4, "mai": 5, "iun": 6, "iul": 7, "aug": 8,
+              "sep": 9, "sept": 9, "oct": 10, "noi": 11, "nov": 11, "dec": 12}
+ZILE = ["lun", "mar", "mie", "joi", "vin", "sâm", "dum"]
+ZBOR = "https://www.zbor.md/"
 ZEBRA = "https://zebratur.md/oferte-fierbinti"
-
-# Secțiunea unei luni = cel mai mare element care conține un singur buton cu nume de lună.
-JS_SECTIUNI = """
-() => {
-  const LUNA = /^(ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie) \\d{4}$/i;
-  const ZI = /^\\d{1,2}(\\s*€\\s*[\\d.,]+)?$/;
-  const text = e => (e.innerText || '').trim();
-  const butoane = [...document.querySelectorAll('button')].filter(b => LUNA.test(text(b)));
-  return butoane.map(b => {
-    let s = b;
-    while (s.parentElement && butoane.filter(x => s.parentElement.contains(x)).length === 1) s = s.parentElement;
-    const zile = [...s.querySelectorAll('*')].filter(e => ZI.test(text(e)) && !ZI.test(text(e.parentElement)));
-    return {luna: text(b), text: text(s), zile: zile.map(text)};
-  });
-}
-"""
+JOINUP = "https://joinup.md/ro"
 
 
 def permis(url, agent="*"):
@@ -40,117 +27,97 @@ def permis(url, agent="*"):
     return rp.can_fetch(agent, url)
 
 
-def luna_din_text(t):
-    nume, an = t.lower().split()
-    return int(an), LUNI.index(nume) + 1
-
-
-def preturi_din_calendar(luna_text, zile):
-    """Întoarce {data: preț}. None dacă grila nu corespunde lunii (pagină neactualizată)."""
-    an, luna = luna_din_text(luna_text)
-    numere = [int(re.match(r"\d+", z).group()) for z in zile]
-    if 1 not in numere:
+def data_scurta(text, azi):
+    """„19 ian. (mar)” -> dată, cu anul dedus și verificat după ziua săptămânii."""
+    m = re.match(r"(\d{1,2}) ([a-zăâîșț]+)\.?\s*\((\S+)\)", text.strip().lower())
+    if not m or m.group(2) not in LUNI_SCURT:
         return None
-    start = numere.index(1)
-    nr_zile = calendar.monthrange(an, luna)[1]
-    if start % 7 != date(an, luna, 1).weekday() or numere[start:start + nr_zile] != list(range(1, nr_zile + 1)):
-        return None
-    rez = {}
-    for i in range(nr_zile):
-        m = re.search(r"€\s*([\d.,]+)", zile[start + i])
-        if m:
-            pret = float(m.group(1).replace(",", ""))
-            if pret > 0:  # 0,00 înseamnă fără locuri
-                rez[date(an, luna, i + 1)] = pret
-    return rez
-
-
-def ruta_din_text(t):
-    """„Chișinău (RMO) … Milano (BGY)” -> [(Chișinău, RMO), (Milano, BGY)]"""
-    return [(n.strip(), c) for n, c in re.findall(r"([^\n()]+?)\s*\(([A-Z]{3})\)", t)][:2]
-
-
-def hisky(page, cfg, azi):
-    """Întoarce {cod: {nume, link, dus: {data: preț}, intors: {data: preț}}}"""
-    plecare = cfg["plecare"]
-    page.goto(f"{HISKY}destinatii?tour_type=roundtrip&Origin1={plecare}", wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_selector('a[href*="Destination1="]', state="attached", timeout=30000)
-    hrefuri = page.eval_on_selector_all('a[href*="Destination1="]', "x => x.map(a => a.getAttribute('href'))")
-    coduri = sorted({m.group(1) for h in hrefuri if f"Origin1={plecare}" in h
-                     and (m := re.search(r"Destination1=([A-Z]{3})", h))})
-    rute, erori = {}, []
-    for cod in coduri:
+    for an in (azi.year, azi.year + 1):
         try:
-            ruta = hisky_ruta(page, plecare, cod, cfg, azi)
-            if ruta["dus"] and ruta["intors"]:
-                rute[cod] = ruta
-        except Exception as e:
-            erori.append(f"{cod}: {type(e).__name__}")
-    if not rute:
-        raise RuntimeError("nicio rută citită " + ", ".join(erori)[:200])
-    return rute, erori
-
-
-def hisky_ruta(page, plecare, cod, cfg, azi):
-    link = f"{HISKY}cele-mai-mici-preturi?tour_type=roundtrip&Origin1={plecare}&Destination1={cod}"
-    page.goto(link, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_function(f"() => ({JS_SECTIUNI})().length >= 2", timeout=30000)
-    limita = azi + timedelta(days=round(cfg["luni_inainte"] * 30.5))
-    ruta = {"nume": cod, "link": link, "dus": {}, "intors": {}}
-    for i in range(2):
-        sec = page.evaluate(JS_SECTIUNI)[i]
-        capete = ruta_din_text(sec["text"])
-        if len(capete) < 2:
-            raise RuntimeError("ruta lipsește din pagină")
-        sens = "dus" if capete[0][1] == plecare else "intors"
-        ruta["nume"] = (capete[1] if sens == "dus" else capete[0])[0]
-        for luna in luni_disponibile(page, i):
-            an, l = luna_din_text(luna)
-            if date(an, l, 1) > limita:
-                break
-            preturi = citeste_luna(page, i, luna)
-            for zi, pret in (preturi or {}).items():
-                if azi < zi <= limita:
-                    ruta[sens][zi] = pret
-    return ruta
-
-
-def _buton(page, i):
-    return page.locator("button").filter(has_text=re.compile(rf"^\s*({'|'.join(LUNI)}) \d{{4}}\s*$", re.I)).nth(i)
-
-
-def _optiuni(page, i):
-    # elementele frunză de lângă buton, care conțin doar o lună
-    return _buton(page, i).locator("xpath=..").locator("*:not(button)").filter(
-        has_text=re.compile(rf"^\s*({'|'.join(LUNI)}) \d{{4}}\s*$", re.I))
-
-
-def luni_disponibile(page, i):
-    curenta = _buton(page, i).inner_text().strip()
-    _buton(page, i).click()
-    try:
-        _optiuni(page, i).first.wait_for(state="visible", timeout=5000)
-        luni = [t.strip() for t in _optiuni(page, i).all_inner_texts()]
-    except Exception:
-        luni = []
-    page.keyboard.press("Escape")
-    return list(dict.fromkeys([x for x in luni if x] or [curenta]))
-
-
-def citeste_luna(page, i, luna):
-    if _buton(page, i).inner_text().strip().lower() != luna.lower():
-        opt = _optiuni(page, i).filter(has_text=luna).first
-        if not opt.is_visible():
-            _buton(page, i).click()
-        opt.click(timeout=5000)
-    for _ in range(20):  # până la 6 secunde pentru încărcarea lunii
-        page.wait_for_timeout(300)
-        sectiuni = page.evaluate(JS_SECTIUNI)
-        if len(sectiuni) > i and sectiuni[i]["luna"].lower() == luna.lower():
-            preturi = preturi_din_calendar(luna, sectiuni[i]["zile"])
-            if preturi is not None:
-                return preturi
+            d = date(an, LUNI_SCURT[m.group(2)], int(m.group(1)))
+        except ValueError:
+            continue
+        if d >= azi and ZILE[d.weekday()] == m.group(3).rstrip("."):
+            return d
     return None
+
+
+def zbor(page, cfg, azi):
+    """Întoarce {ruta: {nume, link, zboruri: [{plecare, retur, pret, direct, companii}]}}"""
+    page.goto(ZBOR, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_selector('a[href*="chi"]', state="attached", timeout=30000)
+    hrefuri = page.eval_on_selector_all("a", "x => x.map(a => a.getAttribute('href') || '')")
+    rute = sorted({unquote(h).rstrip("/").split("/")[-1] for h in hrefuri if re.search(r"orașe/chișinău-", unquote(h))})
+    if not rute:
+        raise RuntimeError("nu găsesc rutele")
+    rez, erori = {}, []
+    for ruta in rute:
+        try:
+            r = zbor_ruta(page, ruta, azi)
+            if r["zboruri"]:
+                rez[ruta.split("-", 1)[1]] = r
+        except Exception as e:
+            erori.append(f"{ruta}: {type(e).__name__}")
+        page.wait_for_timeout(1000)
+    if not rez:
+        raise RuntimeError("nicio rută citită " + ", ".join(erori)[:200])
+    return rez, erori
+
+
+def zbor_ruta(page, ruta, azi):
+    link = f"{ZBOR}{quote('orașe')}/{quote(ruta)}"
+    page.goto(link, wait_until="domcontentloaded", timeout=45000)
+    fila = page.locator("button[role=tab][id*=round-trip]").first
+    fila.wait_for(state="attached", timeout=20000)
+    for _ in range(10):  # fila răspunde abia după ce pagina e pornită complet
+        fila.evaluate("e => e.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, button: 0}))")
+        page.wait_for_timeout(500)
+        if fila.get_attribute("data-state") == "active":
+            break
+    page.wait_for_timeout(700)
+    randuri = page.eval_on_selector_all("[role=tabpanel][id*=round-trip] li", """x => x.map(li => ({
+        text: li.innerText, companii: [...new Set([...li.querySelectorAll('img[alt]')].map(i => i.alt))]}))""")
+    zboruri = [z for z in (rand_zbor(r, azi) for r in randuri) if z]
+    nume = re.search(r"[-–] (.+)", randuri[0]["text"].split("\n")[1]) if randuri else None
+    return {"nume": nume.group(1).strip() if nume else ruta, "link": link, "zboruri": zboruri}
+
+
+def rand_zbor(r, azi):
+    linii = [x.strip() for x in r["text"].split("\n") if x.strip()]
+    date_ = [d for d in (data_scurta(x, azi) for x in linii) if d]
+    pret = re.search(r"(\d[\d\s.]*)\s*€", linii[-1].replace("\u00a0", " ")) if linii else None
+    if len(date_) != 2 or not pret or date_[1] < date_[0]:
+        return None
+    return {"plecare": date_[0], "retur": date_[1], "pret": int(re.sub(r"\D", "", pret.group(1))),
+            "direct": sum(x == "direct" for x in linii) == 2, "companii": r["companii"]}
+
+
+def joinup(page, azi):
+    """Hotelurile de pe prima pagină. Prețul e pe pachet, pentru doi adulți."""
+    page.goto(JOINUP, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_selector('a[href*="/hotel/"]', state="attached", timeout=30000)
+    page.wait_for_timeout(3000)
+    carduri = page.eval_on_selector_all('a[href*="/hotel/"]', """x => x.map(a => ({href: a.getAttribute('href'),
+        nume: (a.querySelector('h2 span') || {}).textContent || '', stele: (a.querySelector('[data-test-id=hotel-rating]') || {}).textContent || '',
+        p: [...a.querySelectorAll('p')].map(e => e.textContent), poza: (a.querySelector('img') || {}).src || ''}))""")
+    rez = {o["id"]: o for o in (oferta_joinup(c) for c in carduri) if o and o["plecare"] > azi}
+    if not rez:
+        raise RuntimeError("nicio ofertă citită")
+    return list(rez.values())
+
+
+def oferta_joinup(c):
+    q = {k: v[0] for k, v in parse_qs(urlparse(c["href"]).query).items()}
+    hotel = re.search(r"/hotel/(\d+)", c["href"])
+    # „911 € / 273 €”: prețul întreg și avansul
+    pret = re.match(r"\s*(\d[\d\s\u00a0]*)€", c["p"][-1]) if c["p"] else None
+    if not (hotel and pret and q.get("date") and q.get("stay", "").isdigit()):
+        return None
+    loc = ", ".join(reversed([x.strip() for x in c["p"][0].split("•")])) if len(c["p"]) > 1 else ""
+    stele = re.search(r"\d", c["stele"])
+    return {"id": f"{hotel.group(1)}-{q['date']}-{q['stay']}", "nume": c["nume"].strip(), "stele": stele.group() if stele else "",
+            "loc": loc or "Vacanță", "poza": c["poza"], "plecare": date.fromisoformat(q["date"]), "nopti": int(q["stay"]),
+            "masa": "", "nou": int(re.sub(r"\D", "", pret.group(1))), "link": urljoin(JOINUP, c["href"])}
 
 
 def bani(t):

@@ -35,27 +35,31 @@ def curata_istoric(istoric, azi):
 
 
 def oferte_zbor(cod, ruta, istoric, cfg, azi):
-    """Cea mai ieftină ofertă pe fiecare lună, separat pentru zbor direct și cu escală."""
+    """Cea mai ieftină ofertă pe fiecare lună, față de cea mai ieftină variantă obișnuită (direct sau cu escală)."""
     rez = {}
     limita = azi + timedelta(days=round(cfg["luni_inainte"] * 30.5))
+    obisnuite = []
     for direct in (True, False):
-        lista = [z for z in ruta["zboruri"] if z["direct"] == direct]
-        if len(lista) < MINIM_PRETURI:
-            continue
+        preturi = [z["pret"] for z in ruta["zboruri"] if z["direct"] == direct]
         serie = f"zbor/{cod}/{'direct' if direct else 'escala'}"
-        noteaza(istoric, serie, [z["pret"] for z in lista], azi)
-        normal = median(istoric[serie].values())
-        for z in lista:
-            nopti = (z["retur"] - z["plecare"]).days
-            reducere = 100 * (1 - z["pret"] / normal)
-            if reducere < cfg["reducere_minima"] or not cfg["nopti_min"] <= nopti <= cfg["nopti_max"] \
-                    or not azi < z["plecare"] <= limita:
-                continue
-            cheie = f"zbor/{cod}/{z['plecare']:%Y-%m}"
-            pret = z["pret"] * cfg["persoane"]
-            if cheie not in rez or pret < rez[cheie]["pret"]:
-                rez[cheie] = {**z, "cheie": cheie, "cod": cod, "pret": pret, "normal": normal * cfg["persoane"],
-                              "reducere": reducere, "nume": ruta["nume"], "link": ruta["link"]}
+        if len(preturi) >= MINIM_PRETURI:
+            noteaza(istoric, serie, preturi, azi)
+        if istoric.get(serie):
+            obisnuite.append(median(istoric[serie].values()))
+    if not obisnuite:
+        return []
+    normal = min(obisnuite)
+    for z in ruta["zboruri"]:
+        nopti = (z["retur"] - z["plecare"]).days
+        reducere = 100 * (1 - z["pret"] / normal)
+        if reducere < cfg["reducere_minima"] or not cfg["nopti_min"] <= nopti <= cfg["nopti_max"] \
+                or not azi < z["plecare"] <= limita:
+            continue
+        cheie = f"zbor/{cod}/{z['plecare']:%Y-%m}"
+        pret = z["pret"] * cfg["persoane"]
+        if cheie not in rez or pret < rez[cheie]["pret"]:
+            rez[cheie] = {**z, "cheie": cheie, "cod": cod, "pret": pret, "normal": normal * cfg["persoane"],
+                          "reducere": reducere, "nume": ruta["nume"], "link": ruta["link"]}
     return list(rez.values())
 
 

@@ -88,6 +88,13 @@ class Reguli(unittest.TestCase):
             self.assertTrue(surse.permis("https://x.md/oferte-fierbinti"))
             self.assertFalse(surse.permis("https://x.md/oferta/1"))
 
+    def test_escala_scumpa_nu_e_oferta(self):
+        z = lambda p, d: {"plecare": date(2027, 2, 1), "retur": date(2027, 2, 5), "pret": p, "direct": d, "companii": []}
+        ruta = {"nume": "București", "link": "x", "zboruri": [z(78, True)] * 6 + [z(324, False)] * 6 + [z(160, False)]}
+        self.assertEqual(oferte.oferte_zbor("bucurești", ruta, {}, CFG, AZI), [])
+        ruta["zboruri"].append(z(50, True))
+        self.assertEqual([o["pret"] for o in oferte.oferte_zbor("bucurești", ruta, {}, CFG, AZI)], [100])
+
     def test_nu_repeta(self):
         o = {"cheie": "k", "pret": 98, "reducere": 40}
         self.assertEqual(oferte.de_trimis([o], {"k": {"pret": 100}}, 5), [])

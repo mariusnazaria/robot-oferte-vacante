@@ -4,6 +4,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -12,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 import oferte
 import surse
+from imagine import imagine
 
 BAZA = Path(__file__).parent
 DATE = BAZA / "date"
@@ -27,10 +29,19 @@ def scrie(nume, continut):
     (DATE / nume).write_text(json.dumps(continut, ensure_ascii=False, indent=1, sort_keys=True) + "\n", "utf-8")
 
 
-def telegram(metoda, **date):
+def telegram(metoda, poza=None, **date):
     # Nu include niciodată adresa în erori: conține cheia botului.
+    if poza:
+        sep = uuid.uuid4().hex
+        parti = [f'--{sep}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'
+                 f"{v if isinstance(v, str) else json.dumps(v)}\r\n".encode() for k, v in date.items()]
+        parti.append(f'--{sep}\r\nContent-Disposition: form-data; name="photo"; filename="oferta.jpg"\r\n'
+                     "Content-Type: image/jpeg\r\n\r\n".encode() + poza + f"\r\n--{sep}--\r\n".encode())
+        corp, tip = b"".join(parti), f"multipart/form-data; boundary={sep}"
+    else:
+        corp, tip = json.dumps(date).encode(), "application/json"
     cerere = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN'].strip()}/{metoda}",
-                                    json.dumps(date).encode(), {"Content-Type": "application/json"})
+                                    corp, {"Content-Type": tip})
     try:
         with urllib.request.urlopen(cerere, timeout=30) as r:
             return json.load(r)["result"]
@@ -60,6 +71,18 @@ def gaseste_canal():
 
 def trimite(canal, text):
     telegram("sendMessage", chat_id=canal, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True})
+
+
+def trimite_oferte(canal, lista, cfg):
+    """Trimite pe rând și întoarce fiecare ofertă imediat ce a plecat."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for o in lista:
+            m = oferte.prezentare(o, cfg)
+            telegram("sendPhoto", imagine(browser, **m["imagine"]), chat_id=canal, caption=m["text"],
+                     parse_mode="HTML", reply_markup={"inline_keyboard": m["butoane"]})
+            yield o
+        browser.close()
 
 
 def cauta(cfg, azi, istoric):
@@ -105,8 +128,7 @@ def main():
         if os.environ.get("TEST_MANUAL"):
             trimite(canal, "\n".join(["<b>Robotul funcționează</b>"] + [oferte.escape(s) for s in stare]
                                      + [f"Oferte noi: {len(noi)}"]))
-        for o in noi:
-            trimite(canal, oferte.mesaj(o, cfg))
+        for o in trimite_oferte(canal, noi, cfg):
             trimise[o["cheie"]] = {"pret": round(o["pret"], 2), "zi": azi.isoformat()}
     finally:
         scrie("trimise.json", trimise)

@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      stare:
+        description: Trimite și starea site-urilor pe canal
+        type: boolean
+        default: true
 permissions:
   contents: write
 concurrency:
@@ -22,7 +27,7 @@ jobs:
       - name: Caută oferte
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TEST_MANUAL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          TEST_MANUAL: ${{ inputs.stare && '1' || '' }}
         run: python robot.py
       - name: Salvează istoricul prețurilor
         if: always()

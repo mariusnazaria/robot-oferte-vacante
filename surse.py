@@ -160,11 +160,18 @@ def bani(t):
 def zebra(page):
     page.goto(ZEBRA, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_selector('a[href^="/oferta/"]', timeout=30000)
-    carduri = page.eval_on_selector_all('a[href^="/oferta/"]', """x => x.map(a => ({
-        href: a.getAttribute('href'), text: a.innerText,
-        nume: (a.querySelector('h3') || {}).innerText || '',
-        stele: ((a.querySelector('h3 [aria-label], h3 [alt]') || {getAttribute: () => ''}).getAttribute('aria-label') || ''),
-        eticheta: a.getAttribute('aria-label') || ''}))""")
+    carduri = page.evaluate("""() => {
+        let tara = '';
+        const rez = [];
+        for (const e of document.querySelectorAll('h2, a[href^="/oferta/"]')) {
+            if (e.tagName === 'H2') { tara = (e.innerText.match(/ în (.+)$/) || [])[1] || ''; continue; }
+            rez.push({href: e.getAttribute('href'), text: e.innerText, tara: tara,
+                nume: (e.querySelector('h3') || {}).innerText || '',
+                stele: (e.querySelector('h3 [aria-label]') || e).getAttribute('aria-label') || '',
+                poza: (e.querySelector('img') || {}).src || ''});
+        }
+        return rez;
+    }""")
     oferte = {}
     for c in carduri:
         o = oferta_zebra(c)
@@ -173,6 +180,11 @@ def zebra(page):
     if not oferte:
         raise RuntimeError("nicio ofertă citită")
     return list(oferte.values())
+
+
+def locul(loc, tara):
+    tara = tara.replace("Emiratele Arabe Unite", "Emirate")
+    return ", ".join(x for x in (loc, tara) if x and x not in loc.split(", ")) or "Vacanță"
 
 
 def oferta_zebra(c):
@@ -185,9 +197,12 @@ def oferta_zebra(c):
     if not 0 < nou < vechi:
         return None
     masa = re.search(r"nop[țt]i\s*·\s*(UAI|AI|FB|HB|BB|RO)", text)
-    loc = re.search(r"([^\n·%€]*?)\s*\n?\s*\d{1,2} [a-z]+\.? · \d+ nop", text)
+    linii = [x.strip() for x in text.split("\n") if x.strip()]
+    i = next((i for i, x in enumerate(linii) if re.search(r"\d+ nop", x)), 0)
+    loc = linii[i - 1] if i and "%" not in linii[i - 1] and linii[i - 1] != c["nume"].strip() else ""
     stele = re.search(r"\d", c.get("stele") or "")
     return {"id": m.group(1), "nume": c["nume"].strip().split("\n")[0], "stele": stele.group() if stele else "",
-            "loc": loc.group(1).strip() if loc else "", "plecare": date.fromisoformat(m.group(2)),
+            "loc": locul(loc, c.get("tara", "")), "poza": c.get("poza", ""),
+            "plecare": date.fromisoformat(m.group(2)),
             "nopti": int(m.group(3)), "masa": masa.group(1) if masa else "",
             "vechi": vechi, "nou": nou, "link": urljoin(ZEBRA, c["href"])}

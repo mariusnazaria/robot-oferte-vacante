@@ -82,14 +82,6 @@ def suma(x):
     return f"{round(x):,}".replace(",", ".") + " €"
 
 
-def perioada(a, b):
-    la = LUNI[a.month - 1]
-    if (a.year, a.month) == (b.year, b.month):
-        return f"{a.day}–{b.day} {la} {b.year}"
-    an = f" {a.year}" if a.year != b.year else ""
-    return f"{a.day} {la}{an} – {b.day} {LUNI[b.month - 1]} {b.year}"
-
-
 def linkuri_cazare(oras, a, b, persoane):
     booking = "https://www.booking.com/searchresults.ro.html?" + urlencode({
         "ss": oras, "checkin": a, "checkout": b, "group_adults": persoane, "no_rooms": 1, "group_children": 0,
@@ -99,25 +91,34 @@ def linkuri_cazare(oras, a, b, persoane):
     return booking, airbnb
 
 
-def a(link, text):
-    return f'<a href="{escape(link)}">{escape(text)}</a>'
+def data(d):
+    return f"{d.day} {LUNI[d.month - 1]} {d.year}"
 
 
-def mesaj(o, cfg):
+def prezentare(o, cfg):
+    """Ce apare în mesaj: datele pentru imagine, textul și butoanele."""
     pers = "doi" if cfg["persoane"] == 2 else f"{cfg['persoane']} persoane"
     if o["cheie"].startswith("zbor/"):
         nopti = (o["retur"] - o["plecare"]).days
         booking, airbnb = linkuri_cazare(o["nume"], o["plecare"], o["retur"], cfg["persoane"])
-        return "\n".join([
-            f"<b>{escape(cfg['plecare_nume'])} – {escape(o['nume'])}, −{o['reducere']:.0f}%</b>",
-            f"{perioada(o['plecare'], o['retur'])}, {nopti} nopți",
-            f"Zbor dus-întors HiSky: <b>{suma(o['pret'])}</b> pentru {pers} (de obicei {suma(o['normal'])})",
-            "", a(o["link"], "Vezi zborul"),
-            "Cazare de la cel mai mic preț: " + a(booking, "Booking") + ", " + a(airbnb, "Airbnb")])
-    retur = o["plecare"] + timedelta(days=o["nopti"])
-    return "\n".join([
-        f"<b>{escape(o['loc'] or 'Vacanță')}, −{o['reducere']:.0f}%</b>",
-        escape(o["nume"]) + (f", {o['stele']} stele" if o["stele"] else ""),
-        f"{perioada(o['plecare'], retur)}, {o['nopti']} nopți" + (f", {MESE[o['masa']]}" if o["masa"] else ""),
-        f"Pachet cu transport din Chișinău: <b>{suma(o['pret'])}</b> pentru doi (era {suma(o['normal'])})",
-        "", a(o["link"], "Vezi oferta la Zebra Tur")])
+        titlu, poza = f"{cfg['plecare_nume']} – {o['nume']}", None
+        detalii = ["Zbor dus-întors", "", f"Plecare: <b>{data(o['plecare'])}</b>", f"Întoarcere: <b>{data(o['retur'])}</b>",
+                   f"Durata: {nopti} nopți"]
+        vechi = "De obicei"
+        butoane = [[{"text": "Vezi zborul", "url": o["link"]}],
+                   [{"text": "Cazare Booking", "url": booking}, {"text": "Cazare Airbnb", "url": airbnb}]]
+    else:
+        nopti, titlu, poza = o["nopti"], o["loc"], o.get("poza")
+        detalii = [escape(o["nume"]) + (" " + "★" * int(o["stele"]) if o["stele"] else ""), "",
+                   f"Plecare: <b>{data(o['plecare'])}</b>", f"Durata: {nopti} nopți"]
+        if o["masa"]:
+            detalii.append(f"Masă: {MESE[o['masa']]}")
+        detalii.append("Transport din Chișinău inclus")
+        vechi = "Preț vechi"
+        butoane = [[{"text": "Vezi oferta la Zebra Tur", "url": o["link"]}]]
+    text = "\n".join([f"<b>{escape(titlu)}</b>", *detalii, "", f"{vechi}: <s>{suma(o['normal'])}</s>",
+                      f"Acum: <b>{suma(o['pret'])}</b> pentru {pers}",
+                      f"Economisești {suma(o['normal'] - o['pret'])}"])
+    zi = f"{o['plecare'].day} {LUNI[o['plecare'].month - 1]}, {nopti} nopți"
+    return {"imagine": {"titlu": titlu, "sub": zi, "vechi": suma(o["normal"]), "nou": suma(o["pret"]),
+                        "reducere": o["reducere"], "poza": poza}, "text": text, "butoane": butoane}

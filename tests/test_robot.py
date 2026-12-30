@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from playwright.sync_api import sync_playwright
 import oferte, surse
+from imagine import imagine
 
 CFG = json.loads((Path(__file__).parent.parent / "config.json").read_text("utf-8"))
 AZI = date(2026, 12, 30)
@@ -26,7 +27,7 @@ function sectiune(s){const r=document.createElement('div');
  luni.forEach(x=>{const o=document.createElement('div');o.textContent=L[x[1]]+' '+x[0];o.onclick=()=>arata(x);menu.append(o)});
  arata(luni[0]);return r;}
 document.getElementById('m').append(sectiune(0),sectiune(1));</script>"""
-ZEBRA = """<a href="/oferta/zo-8m7?hotel=x&plecare=2027-01-23&nopti=7&ocupare=2a"><div><span>−31 %</span></div><div>
+ZEBRA = """<h2>Oferte fierbinți în Egipt</h2><a href="/oferta/zo-8m7?hotel=x&plecare=2027-01-23&nopti=7&ocupare=2a"><div><span>−31 %</span></div><div>
 <h3>Royal Albatros <span role=img aria-label="5 stele"></span></h3><p>Sharm El Sheikh</p><p>23 ian · 7 nopți · AI</p>
 <p><del>1.917 €</del> 1.323 €</p><p>scăzut acum 2 ore</p></div></a>
 <a href="/oferta/zo-xd1?hotel=y&plecare=2027-05-12&nopti=7&ocupare=2a"><h3>Catty <span role=img aria-label="4 stele"></span></h3>
@@ -67,16 +68,19 @@ class Citire(unittest.TestCase):
         self.assertEqual((o[0]["plecare"], o[0]["retur"]), (date(2027, 2, 10), date(2027, 2, 14)))
         self.assertAlmostEqual(o[0]["pret"], 139.96)
         self.assertAlmostEqual(o[0]["normal"], 400)
-        print("\n" + oferte.mesaj(o[0], CFG))
+        m = oferte.prezentare(o[0], CFG); print("\n" + m["text"])
+        self.assertEqual(len(m["butoane"][1]), 2)
+        Path("/tmp/zbor.jpg").write_bytes(imagine(self.b, **m["imagine"]))
 
     def test_zebra(self):
         l = surse.zebra(self.page)
         self.assertEqual(len(l), 2)
         o = oferte.oferte_vacanta(l, CFG, AZI)
         self.assertEqual([x["id"] for x in o], ["zo-8m7"])  # a doua are doar 29%
-        m = oferte.mesaj(o[0], CFG); print("\n" + m)
-        self.assertIn("Sharm El Sheikh, −31%", m)
-        self.assertIn("23–30 ianuarie 2027, 7 nopți, all inclusive", m)
+        m = oferte.prezentare(o[0], CFG); print("\n" + m["text"])
+        self.assertIn("<b>Sharm El Sheikh, Egipt</b>\nRoyal Albatros ★★★★★", m["text"])
+        self.assertIn("Economisești 594 €", m["text"])
+        Path("/tmp/vacanta.jpg").write_bytes(imagine(self.b, **m["imagine"]))
 
 
 class Reguli(unittest.TestCase):

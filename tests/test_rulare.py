@@ -13,9 +13,11 @@ OFERTA = {"cheie": "zbor/BGY/2027-02", "pret": 140, "normal": 400, "reducere": 6
 class Rulare(unittest.TestCase):
     def test_complet(self):
         trimise = []
-        def tg(metoda, **d):
+        def tg(metoda, poza=None, **d):
             if metoda == "getUpdates":
                 return [{"my_chat_member": {"chat": {"id": -100123, "type": "channel"}}}]
+            if metoda == "sendPhoto":
+                self.assertTrue(poza.startswith(b"\xff\xd8"))
             trimise.append(d)
         with tempfile.TemporaryDirectory() as t, patch.object(robot, "DATE", Path(t)), patch.object(robot, "telegram", tg), \
                 patch.object(robot, "cauta", lambda *a: ([OFERTA], ["HiSky: merge, 18 rute"])):

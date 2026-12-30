@@ -1,0 +1,120 @@
+"""Rulează o căutare completă și trimite ofertele pe canalul de Telegram."""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from playwright.sync_api import sync_playwright
+
+import oferte
+import surse
+
+BAZA = Path(__file__).parent
+DATE = BAZA / "date"
+
+
+def citeste(nume, implicit):
+    f = DATE / nume
+    return json.loads(f.read_text("utf-8")) if f.exists() else implicit
+
+
+def scrie(nume, continut):
+    DATE.mkdir(exist_ok=True)
+    (DATE / nume).write_text(json.dumps(continut, ensure_ascii=False, indent=1, sort_keys=True) + "\n", "utf-8")
+
+
+def telegram(metoda, **date):
+    # Nu include niciodată adresa în erori: conține cheia botului.
+    cerere = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN'].strip()}/{metoda}",
+                                    json.dumps(date).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(cerere, timeout=30) as r:
+            return json.load(r)["result"]
+    except urllib.error.HTTPError as e:
+        try:
+            motiv = json.load(e).get("description", "")
+        except Exception:
+            motiv = ""
+        raise RuntimeError(f"Telegram {metoda}: {e.code} {motiv}") from None
+    except Exception as e:
+        raise RuntimeError(f"Telegram {metoda}: {type(e).__name__}") from None
+
+
+def gaseste_canal():
+    """Canalul în care botul a fost adăugat ca administrator sau în care s-a scris ceva."""
+    stare = citeste("canal.json", {})
+    if stare.get("id"):
+        return stare["id"]
+    for u in reversed(telegram("getUpdates", allowed_updates=["my_chat_member", "channel_post"])):
+        chat = (u.get("channel_post") or u.get("my_chat_member") or {}).get("chat", {})
+        if chat.get("type") == "channel":
+            scrie("canal.json", {"id": chat["id"]})
+            return chat["id"]
+    raise RuntimeError("Nu găsesc canalul. Scrie orice mesaj în canal și pornește robotul din nou.")
+
+
+def trimite(canal, text):
+    telegram("sendMessage", chat_id=canal, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True})
+
+
+def cauta(cfg, azi, istoric):
+    gasite, stare = [], []
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(locale="ro-RO", timezone_id="Europe/Chisinau")
+        try:
+            if not surse.permis(surse.HISKY + "cele-mai-mici-preturi"):
+                raise RuntimeError("site-ul nu permite roboți")
+            rute, erori = surse.hisky(page, cfg, azi)
+            for cod, ruta in rute.items():
+                oferte.noteaza_istoric(istoric, cod, ruta, azi)
+                gasite += oferte.oferte_zbor(cod, ruta, istoric, cfg)
+            stare.append(f"HiSky: merge, {len(rute)} rute" + (f" ({len(erori)} necitite)" if erori else ""))
+        except Exception as e:
+            stare.append(f"HiSky: nu merge ({str(e).splitlines()[0][:150]})")
+        try:
+            if not surse.permis(surse.ZEBRA):
+                raise RuntimeError("site-ul nu permite roboți")
+            lista = surse.zebra(page)
+            gasite += oferte.oferte_vacanta(lista, cfg, azi)
+            stare.append(f"Zebra Tur: merge, {len(lista)} oferte citite")
+        except Exception as e:
+            stare.append(f"Zebra Tur: nu merge ({str(e).splitlines()[0][:150]})")
+        browser.close()
+    return gasite, stare
+
+
+def main():
+    cfg = json.loads((BAZA / "config.json").read_text("utf-8"))
+    azi = datetime.now(ZoneInfo("Europe/Chisinau")).date()
+    istoric, trimise = citeste("istoric.json", {}), citeste("trimise.json", {})
+    canal = gaseste_canal()
+
+    gasite, stare = cauta(cfg, azi, istoric)
+    print("\n".join(stare), f"\nOferte sub prag: {len(gasite)}")
+    limita = (azi - timedelta(days=60)).isoformat()
+    trimise = {k: v for k, v in trimise.items() if v["zi"] >= limita}
+    noi = oferte.de_trimis(gasite, trimise, cfg["mesaje_maxime_pe_rulare"])
+    try:
+        if os.environ.get("TEST_MANUAL"):
+            trimite(canal, "\n".join(["<b>Robotul funcționează</b>"] + [oferte.escape(s) for s in stare]
+                                     + [f"Oferte noi: {len(noi)}"]))
+        for o in noi:
+            trimite(canal, oferte.mesaj(o, cfg))
+            trimise[o["cheie"]] = {"pret": round(o["pret"], 2), "zi": azi.isoformat()}
+    finally:
+        scrie("istoric.json", istoric)
+        scrie("trimise.json", trimise)
+    if all("nu merge" in s for s in stare):
+        sys.exit("Niciun site nu a putut fi citit.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except RuntimeError as e:
+        sys.exit(str(e))

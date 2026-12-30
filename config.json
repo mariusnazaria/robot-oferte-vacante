@@ -1,0 +1,10 @@
+{
+  "plecare": "RMO",
+  "plecare_nume": "Chișinău",
+  "persoane": 2,
+  "nopti_min": 2,
+  "nopti_max": 7,
+  "luni_inainte": 12,
+  "reducere_minima": 30,
+  "mesaje_maxime_pe_rulare": 5
+}

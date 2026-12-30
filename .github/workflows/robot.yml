@@ -1,39 +1,12 @@
 name: Robot oferte
-on:
-  schedule:
-    - cron: "17 * * * *"
-  workflow_dispatch:
-    inputs:
-      stare:
-        description: Trimite și starea site-urilor pe canal
-        type: boolean
-        default: true
-permissions:
-  contents: write
-concurrency:
-  group: robot
+on: workflow_dispatch
 jobs:
-  cauta:
+  d:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -r requirements.txt
-      - run: playwright install --with-deps chromium
-      - name: Caută oferte
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TEST_MANUAL: ${{ inputs.stare && '1' || '' }}
-        run: python robot.py
-      - name: Salvează istoricul prețurilor
-        if: always()
-        run: |
-          git config user.name "robot-oferte"
-          git config user.email "robot-oferte@users.noreply.github.com"
-          mkdir -p date
-          git add -A date
-          git diff --cached --quiet || (git commit -qm "Istoric prețuri" && git pull -q --rebase && git push -q)
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt && playwright install --with-deps chromium >/dev/null
+      - run: python diag.py

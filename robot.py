@@ -45,13 +45,13 @@ def telegram(metoda, **date):
 
 
 def gaseste_canal():
-    """Canalul în care botul a fost adăugat ca administrator sau în care s-a scris ceva."""
+    """Canalul sau grupul în care botul a fost adăugat ca administrator sau în care s-a scris ceva."""
     stare = citeste("canal.json", {})
     if stare.get("id"):
         return stare["id"]
-    for u in reversed(telegram("getUpdates", allowed_updates=["my_chat_member", "channel_post"])):
-        chat = (u.get("channel_post") or u.get("my_chat_member") or {}).get("chat", {})
-        if chat.get("type") == "channel":
+    for u in reversed(telegram("getUpdates", allowed_updates=["my_chat_member", "channel_post", "message"])):
+        chat = (u.get("channel_post") or u.get("my_chat_member") or u.get("message") or {}).get("chat", {})
+        if chat.get("type") in ("channel", "supergroup", "group"):
             scrie("canal.json", {"id": chat["id"]})
             return chat["id"]
     raise RuntimeError("Nu găsesc canalul. Scrie orice mesaj în canal și pornește robotul din nou.")
@@ -92,13 +92,13 @@ def main():
     cfg = json.loads((BAZA / "config.json").read_text("utf-8"))
     azi = datetime.now(ZoneInfo("Europe/Chisinau")).date()
     istoric, trimise = citeste("istoric.json", {}), citeste("trimise.json", {})
-    canal = gaseste_canal()
-
     gasite, stare = cauta(cfg, azi, istoric)
-    print("\n".join(stare), f"\nOferte sub prag: {len(gasite)}")
+    print("\n".join(stare) + f"\nOferte sub prag: {len(gasite)}")
     limita = (azi - timedelta(days=60)).isoformat()
     trimise = {k: v for k, v in trimise.items() if v["zi"] >= limita}
     noi = oferte.de_trimis(gasite, trimise, cfg["mesaje_maxime_pe_rulare"])
+    scrie("istoric.json", istoric)
+    canal = gaseste_canal()
     try:
         if os.environ.get("TEST_MANUAL"):
             trimite(canal, "\n".join(["<b>Robotul funcționează</b>"] + [oferte.escape(s) for s in stare]
@@ -107,7 +107,6 @@ def main():
             trimite(canal, oferte.mesaj(o, cfg))
             trimise[o["cheie"]] = {"pret": round(o["pret"], 2), "zi": azi.isoformat()}
     finally:
-        scrie("istoric.json", istoric)
         scrie("trimise.json", trimise)
     if all("nu merge" in s for s in stare):
         sys.exit("Niciun site nu a putut fi citit.")
